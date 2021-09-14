@@ -6,6 +6,8 @@ VM A and VM B should be able to comunicate to each other through the VPN between
 
 ### Workflow
 ***Create VMA, VMB and Ubuntu Server Virtual Machines, VNETs and Subnets needed for the Topology.
+1. OS: Ubuntu 18.04
+2. Size: Nt defined, I am using Standard DS1 v2
 
 ****Create the Virtual Netwrok Gateway, Local Network Gateway and Connection.  
 1. In the VNG BGP we will configure a "Custom Azure APIPA BGP IP Address" in this lab I will use 169.254.21.0/30 (Azure VNG: 169.254.21.2 and Ubuntu 169.254.21.1).
