@@ -5,18 +5,93 @@ VM A and VM B should be able to comunicate to each other through the VPN between
 ![S2S_with_BGP_Ubuntu-Azure](https://github.com/tagleiva/AzLabs/blob/main/S2S_with_BGP_Ubuntu-Azure.PNG)
 
 ### Workflow
-Create VMA, VMB and Ubuntu Server Virtual Machines, VNETs and Subnets needed for the Topology.**
+**Create VMA, VMB and Ubuntu Server Virtual Machines, VNETs and Subnets needed for the Topology.**
 1. OS: Ubuntu 18.04
 2. Size: Nt defined, I am using Standard DS1 v2
 
-****Create the Virtual Network Gateway, Local Network Gateway and Connection.  
+**Create the Virtual Network Gateway, Local Network Gateway and Connection.**  
 1. In the VNG BGP we will configure a "Custom Azure APIPA BGP IP Address" in this lab I will use 169.254.21.0/30 (Azure VNG: 169.254.21.2 and Ubuntu 169.254.21.1), Azure ASN 65515, Remote IP as the Ubuntu Server's Public IP.
 2. In the LNG we will configure as remote BGP IP 169.254.21.1, as adress spaces the Ubuntu Server's NIC IP 10.6.0.4/32, Remote ASN I am using 64512.
 
-**** Lets work on the Ubuntu Server configuration.
-1. update
+**Lets work on the Ubuntu Server configuration.**
 
-`fffffeeee`
+1. Update Ubuntu `sudo apt update`
+2. Install StrongSwan `sudo apt install strongswan strongswan-pki`
+3. Enable IP forwarding, in file /etc/sysctl.d/99-forwarding.conf  add or uncomment the line `net.ipv4.ip_forward = 1`
+4. Configure BIRD, in file /etc/bird/bird.conf
+
+# Config example for bird 1.6 
+		#debug protocols all;
+		
+		router id 169.254.21.1;
+		
+		# Watch interface up/down events
+		protocol device {
+		       scan time 10;
+		}
+		
+		# Import interface routes (Connected)
+		# (Not required in this example as kernel import all is used here to workaround the /32 on eth0 GCE VM setup)
+		#protocol direct {
+		#       interface "*";
+		#}
+		
+		# Sync routes to kernel
+		protocol kernel {
+		       learn;
+		       merge paths on; # For ECMP
+		       export filter { 
+		              krt_prefsrc = 10.6.0.4; # Internal IP Address of the strongSwan VM. 
+		              accept; # Sync all routes to kernel
+		       };
+		       import all; # Required due to /32 on GCE VMs for the static route below
+		}
+		
+		# Configure a static route to make sure route exists
+		protocol static {
+		       # Network connected to eth0
+		       route 10.6.0.0/24 recursive 10.6.0.1; # Network connected to eth0
+		       # Or blackhole the aggregate
+		       # route 10.164.0.0/20 blackhole; 
+		}
+		
+		# Prefix lists for routing security
+		# (Accept /24 as the most specific route)
+		define GCP_VPC_A_PREFIXES = [ 10.5.0.0/16{16,24} ]; # VPC A address space
+		define LOCAL_PREFIXES     = [ 10.6.0.0/16{16,24} ];  # Local address space
+		
+		# Filter received prefixes
+		filter gcp_vpc_a_in
+		{
+		      if (net ~ GCP_VPC_A_PREFIXES) then accept;
+		      else reject;
+		}
+		
+		# Filter advertised prefixes
+		filter gcp_vpc_a_out
+		{
+		      if (net ~ LOCAL_PREFIXES) then accept;
+		      else reject;
+		}
+		
+		template bgp gcp_vpc_a {
+		       keepalive time 20;
+		       hold time 60;
+		       graceful restart aware; # Cloud Router uses GR during maintenance
+		       #multihop 3; # Required for Dedicated/Partner Interconnect
+		
+		       import filter gcp_vpc_a_in;
+		       import limit 10 action warn; # restart | block | disable
+		
+		       export filter gcp_vpc_a_out;
+		       export limit 10 action warn; # restart | block | disable
+		}
+		
+		protocol bgp gcp_vpc_a_tun1 from gcp_vpc_a
+		{
+		       local 169.254.21.1 as 64512;
+		       neighbor 169.254.21.2 as 65515;
+}
 
 
 
