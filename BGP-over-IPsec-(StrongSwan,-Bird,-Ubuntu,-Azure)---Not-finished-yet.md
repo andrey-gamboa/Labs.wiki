@@ -168,18 +168,16 @@ VM A and VM B should be able to comunicate to each other through the VPN between
 
 		conn net-net
 			leftupdown="/var/lib/strongswan/ipsec-vti.sh 0 169.254.21.2/30 169.254.21.1/30"
-			left=10.6.0.4 # In case of NAT set to internal IP, e.x. 10.164.0.6
+			left=10.6.0.4 # In case of NAT set to internal IP, e.x. 10.164.0.6 Local
 			leftid=10.6.0.4
 			leftsubnet=0.0.0.0/0
 			leftauth=psk
-			right=168.62.160.75
+			right=168.62.160.75 # Azure side
 			rightid=168.62.160.75
 			rightsubnet=0.0.0.0/0
-			rightauth=psk
-			type=tunnel
 			# auto=add - means strongSwan won't try to initiate it
 			# auto=start - means strongSwan will try to establish connection as well
-			# Note that Google Cloud will also try to initiate the connection
+			# Note that Azure will also try to initiate the connection
 			auto=start
 			# dpdaction=restart - means strongSwan will try to reconnect if Dead Peer Detection spots
 			#                  a problem. Change to 'clear' if needed
@@ -194,6 +192,104 @@ VM A and VM B should be able to comunicate to each other through the VPN between
 		systemctl start strongswan
 
 ### Validation
+
+Is not needed to run all commands adding as much as possible here for reference.
+
+1. Check if strongSwan and BRID are running, `systemctl status bird` and/or  `systemctl enable  strongswan`. Both should be running.
+
+		root@Ubuntu16:/home/angamboa# systemctl status bird
+		● bird.service - BIRD Internet Routing Daemon (IPv4)
+		   Loaded: loaded (/lib/systemd/system/bird.service; enabled; vendor preset: enabled)
+		   Active: active (running) since Tue 2021-09-14 02:22:39 UTC; 2h 36min ago
+		  Process: 17052 ExecStartPre=/usr/sbin/bird -p (code=exited, status=0/SUCCESS)
+		  Process: 17035 ExecStartPre=/usr/lib/bird/prepare-environment (code=exited, status=0/SUCCESS)
+		 Main PID: 17053 (bird)
+			Tasks: 1 (limit: 4074)
+		   CGroup: /system.slice/bird.service
+				   └─17053 /usr/sbin/bird -f -u bird -g bird
+
+		Sep 14 04:49:39 Ubuntu16 bird[17053]: Netlink: File exists
+
+
+2.  `ipsec up net-net` will try to take up the tunnel or show you the last status. Note that "net-net"  is the connection name previously configured.
+
+		root@Ubuntu16:/home/angamboa# ipsec up net-net
+		establishing CHILD_SA net-net{10}
+		generating CREATE_CHILD_SA request 330 [ SA No KE TSi TSr ]
+		sending packet: from 10.6.0.4[4500] to 168.62.160.75[4500] (352 bytes)
+		received packet: from 168.62.160.75[4500] to 10.6.0.4[4500] (368 bytes)
+		parsed CREATE_CHILD_SA response 330 [ SA No TSi TSr KE ]
+		CHILD_SA net-net{10} established with SPIs cf0cd097_i 3bcdd044_o and TS 0.0.0.0/0 === 0.0.0.0/0
+		updown: RTNETLINK answers: File exists
+		connection 'net-net' established successfully
+		root@Ubuntu16:/home/angamboa#
+
+3. `ipsec statusall` will also show you the status of the connection.
+
+		root@Ubuntu16:/home/angamboa# ipsec statusall
+		Status of IKE charon daemon (strongSwan 5.6.2, Linux 5.4.0-1055-azure, x86_64):
+		  uptime: 2 hours, since Sep 14 02:17:36 2021
+		  malloc: sbrk 1622016, mmap 0, used 803568, free 818448
+		  worker threads: 11 of 16 idle, 5/0/0/0 working, job queue: 0/0/0/0, scheduled: 6
+		  loaded plugins: charon aesni aes rc2 sha2 sha1 md4 md5 mgf1 random nonce x509 revocation constraints pubkey pkcs1 pkcs7 pkcs8 pkcs12 pgp dnskey sshkey pem openssl fips-prf gmp agent xcbc hmac gcm attr kernel-netlink resolve socket-default connmark stroke updown eap-mschapv2 xauth-generic counters
+		Listening IP addresses:
+		  10.6.0.4
+		  169.254.21.1
+		Connections:
+			 net-net:  10.6.0.4...168.62.160.75  IKEv2, dpddelay=30s
+			 net-net:   local:  [10.6.0.4] uses pre-shared key authentication
+			 net-net:   remote: [168.62.160.75] uses pre-shared key authentication
+			 net-net:   child:  0.0.0.0/0 === 0.0.0.0/0 TUNNEL, dpdaction=restart
+		Security Associations (1 up, 0 connecting):
+			 net-net[2]: ESTABLISHED 2 hours ago, 10.6.0.4[10.6.0.4]...168.62.160.75[168.62.160.75]
+			 net-net[2]: IKEv2 SPIs: b0efb20ed77ca509_i 8923f2ba0ce6b3de_r*, rekeying in 4 hours
+			 net-net[2]: IKE proposal: AES_CBC_256/HMAC_SHA2_256_128/PRF_HMAC_SHA2_256/MODP_1024
+			 net-net{8}:  INSTALLED, TUNNEL, reqid 2, ESP in UDP SPIs: ccbc7dae_i c849f3dc_o
+			 net-net{8}:  AES_CBC_256/HMAC_SHA2_256_128/MODP_1024, 6696 bytes_i, 0 bytes_o, rekeying in 33 seconds
+			 net-net{8}:   0.0.0.0/0 === 0.0.0.0/0
+			 net-net{9}:  INSTALLED, TUNNEL, reqid 3, ESP in UDP SPIs: c9bd3f35_i d5dd2ea4_o
+			 net-net{9}:  AES_CBC_256/HMAC_SHA2_256_128/MODP_1024, 203687 bytes_i, 217690 bytes_o (2705 pkts, 0s ago), rekeying in 3 minutes
+			 net-net{9}:   0.0.0.0/0 === 0.0.0.0/0
+			 net-net{10}:  INSTALLED, TUNNEL, reqid 4, ESP in UDP SPIs: cf0cd097_i 3bcdd044_o
+			 net-net{10}:  AES_CBC_256/HMAC_SHA2_256_128/MODP_1024, 14163 bytes_i, 0 bytes_o, rekeying in 44 minutes
+			 net-net{10}:   0.0.0.0/0 === 0.0.0.0/0
+
+4. `ip address` will show you the ip configuration, you shoudl see the vti interface
+
+		root@Ubuntu16:/home/angamboa# ip address
+		1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN group default qlen 1000
+			link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00
+			inet 127.0.0.1/8 scope host lo
+			   valid_lft forever preferred_lft forever
+			inet6 ::1/128 scope host
+			   valid_lft forever preferred_lft forever
+		2: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc mq state UP group default qlen 1000
+			link/ether 00:0d:3a:1c:56:b7 brd ff:ff:ff:ff:ff:ff
+			inet 10.6.0.4/24 brd 10.6.0.255 scope global eth0
+			   valid_lft forever preferred_lft forever
+			inet6 fe80::20d:3aff:fe1c:56b7/64 scope link
+			   valid_lft forever preferred_lft forever
+		3: enP17094s1: <BROADCAST,MULTICAST,SLAVE,UP,LOWER_UP> mtu 1500 qdisc mq master eth0 state UP group default qlen 1000
+			link/ether 00:0d:3a:1c:56:b7 brd ff:ff:ff:ff:ff:ff
+		4: ip_vti0@NONE: <NOARP> mtu 1480 qdisc noop state DOWN group default qlen 1000
+			link/ipip 0.0.0.0 brd 0.0.0.0
+		7: **vti0@NONE: <POINTOPOINT**,NOARP,UP,LOWER_UP> mtu 1387 qdisc noqueue state UNKNOWN group default qlen 1000
+			link/ipip 10.6.0.4 peer 168.62.160.75
+			inet 169.254.21.1 peer 169.254.21.2/30 scope global vti0
+			   valid_lft forever preferred_lft forever
+			inet6 fe80::5efe:a06:4/64 scope link
+			   valid_lft forever preferred_lft forever
+
+5. `ip route` Will show you the routing for the VM, you can see if you are already learning routes over the vti
+
+		root@Ubuntu16:/home/angamboa# ip route
+		default via 10.6.0.1 dev eth0 proto dhcp src 10.6.0.4 metric 100
+		**10.5.0.0/16 via 169.254.21.2 dev vti0 proto bird src 10.6.0.4**
+		10.6.0.0/24 dev eth0 proto kernel scope link src 10.6.0.4
+		168.63.129.16 via 10.6.0.1 dev eth0 proto dhcp src 10.6.0.4 metric 100
+		169.254.21.0/30 dev vti0 proto kernel scope link src 169.254.21.1
+		169.254.169.254 via 10.6.0.1 dev eth0 proto dhcp src 10.6.0.4 metric 100
+
 
 ### References
 [How to set up a VPN between strongSwan and Cloud VPN](https://cloud.google.com/community/tutorials/using-cloud-vpn-with-strongswan)
