@@ -99,7 +99,7 @@ VM A and VM B should be able to comunicate to each other through the VPN between
 			# We will handle routes by ourselves
 			install_routes = no
 		}
-6. Create a script that will configure the VTI interface. This script is called every time a new tunnel is established, and it takes care of proper interface configuration, including MTU, etc.
+6. Create a script that will configure the VTI interface. This script is called every time a new tunnel is established, and it takes care of proper interface configuration, including MTU, etc. Create file /var/lib/strongswan/ipsec-vti.sh
 
 		#!/bin/bash
 		set -o nounset
@@ -149,6 +149,47 @@ VM A and VM B should be able to comunicate to each other through the VPN between
 		# Disable IPSEC Encryption on local net
 		sysctl -w net.ipv4.conf.${LOCAL_IF}.disable_xfrm=1
 		sysctl -w net.ipv4.conf.${LOCAL_IF}.disable_policy=1
+7. Make /var/lib/strongswan/ipsec-vti.sh executable using `chmod +x /var/lib/strongswan/ipsec-vti.sh`
 
+8. Configure IPSEC preshared key in /var/lib/strongswan/ipsec.secrets add a line `20.62.248.53 : PSK "Andrey"`
+
+9. Configure the Ipsec Connection in file /var/lib/strongswan/ipsec.conf
+
+		config setup
+		conn %default
+			keylife=3600s
+			ikelifetime=28800s
+			type=tunnel
+			keyexchange=ikev2
+			reauth=no
+			ike=aes256-sha256-modp1024!
+			esp=aes256-sha256-modp1024!
+			authby=psk
+
+		conn net-net
+			leftupdown="/var/lib/strongswan/ipsec-vti.sh 0 169.254.21.2/30 169.254.21.1/30"
+			left=10.6.0.4 # In case of NAT set to internal IP, e.x. 10.164.0.6
+			leftid=10.6.0.4
+			leftsubnet=0.0.0.0/0
+			leftauth=psk
+			right=168.62.160.75
+			rightid=168.62.160.75
+			rightsubnet=0.0.0.0/0
+			rightauth=psk
+			type=tunnel
+			# auto=add - means strongSwan won't try to initiate it
+			# auto=start - means strongSwan will try to establish connection as well
+			# Note that Google Cloud will also try to initiate the connection
+			auto=start
+			# dpdaction=restart - means strongSwan will try to reconnect if Dead Peer Detection spots
+			#                  a problem. Change to 'clear' if needed
+			dpdaction=restart
+			# mark=%unique - We use this to mark VPN-related packets with iptables
+			#                %unique ensures that all tunnels will have a unique mark here
+			mark=%unique
+
+10. Start strongSwan and BIRD
+		systemctl start bird
+		systemctl start strongswan
 
 
