@@ -5,7 +5,7 @@ VM A and VM B should be able to comunicate to each other through the VPN between
 ![S2S_with_BGP_Ubuntu-Azure](https://github.com/tagleiva/AzLabs/blob/main/S2S_with_BGP_Ubuntu-Azure.PNG)
 
 ### Workflow
-***Create VMA, VMB and Ubuntu Server Virtual Machines, VNETs and Subnets needed for the Topology.
+`***Create VMA, VMB and Ubuntu Server Virtual Machines, VNETs and Subnets needed for the Topology.`
 1. OS: Ubuntu 18.04
 2. Size: Nt defined, I am using Standard DS1 v2
 
