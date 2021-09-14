@@ -189,7 +189,13 @@ VM A and VM B should be able to comunicate to each other through the VPN between
 			mark=%unique
 
 10. Start strongSwan and BIRD
+
 		systemctl start bird
 		systemctl start strongswan
+
+### Validation
+
+### References
+[How to set up a VPN between strongSwan and Cloud VPN](https://cloud.google.com/community/tutorials/using-cloud-vpn-with-strongswan)
 
 
