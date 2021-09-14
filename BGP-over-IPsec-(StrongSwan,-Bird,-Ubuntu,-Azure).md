@@ -20,7 +20,8 @@ VM A and VM B should be able to comunicate to each other through the VPN between
 3. Enable IP forwarding, in file /etc/sysctl.d/99-forwarding.conf  add or uncomment the line `net.ipv4.ip_forward = 1`
 4. Configure BIRD, in file /etc/bird/bird.conf
 
-# Config example for bird 1.6 
+		#Config example for bird 1.6;
+
 		#debug protocols all;
 		
 		router id 169.254.21.1;
@@ -91,8 +92,63 @@ VM A and VM B should be able to comunicate to each other through the VPN between
 		{
 		       local 169.254.21.1 as 64512;
 		       neighbor 169.254.21.2 as 65515;
-}
+		}
+5. Disable automatic routes in strongSwan, add in /etc/strongswan.d/vti.conf
 
+		charon {
+			# We will handle routes by ourselves
+			install_routes = no
+		}
+6. Create a script that will configure the VTI interface. This script is called every time a new tunnel is established, and it takes care of proper interface configuration, including MTU, etc.
+
+		#!/bin/bash
+		set -o nounset
+		set -o errexit
+
+		IP=$(which ip)
+
+		PLUTO_MARK_OUT_ARR=(${PLUTO_MARK_OUT//// })
+		PLUTO_MARK_IN_ARR=(${PLUTO_MARK_IN//// })
+
+		VTI_TUNNEL_ID=${1}
+		VTI_REMOTE=${2}
+		VTI_LOCAL=${3}
+
+		LOCAL_IF="${PLUTO_INTERFACE}"
+		VTI_IF="vti${VTI_TUNNEL_ID}"
+		# GCP's MTU is 1460, so it's hardcoded
+		GCP_MTU="1460"
+		# ipsec overhead is 73 bytes, we need to compute new mtu.
+		VTI_MTU=$((GCP_MTU-73))
+
+		case "${PLUTO_VERB}" in
+			up-client)
+				${IP} link add ${VTI_IF} type vti local ${PLUTO_ME} remote ${PLUTO_PEER} okey ${PLUTO_MARK_OUT_ARR[0]} ikey ${PLUTO_MARK_IN_ARR[0]}
+				${IP} addr add ${VTI_LOCAL} remote ${VTI_REMOTE} dev "${VTI_IF}"
+				${IP} link set ${VTI_IF} up mtu ${VTI_MTU}
+
+				# Disable IPSEC Policy
+				sysctl -w net.ipv4.conf.${VTI_IF}.disable_policy=1
+
+				# Enable loosy source validation, if possible. Otherwise disable validation.
+				sysctl -w net.ipv4.conf.${VTI_IF}.rp_filter=2 || sysctl -w net.ipv4.conf.${VTI_IF}.rp_filter=0
+
+				# If you would like to use VTI for policy-based you shoud take care of routing by yourselv, e.x.
+				#if [[ "${PLUTO_PEER_CLIENT}" != "0.0.0.0/0" ]]; then
+				#    ${IP} r add "${PLUTO_PEER_CLIENT}" dev "${VTI_IF}"
+				#fi
+				;;
+			down-client)
+				${IP} tunnel del "${VTI_IF}"
+				;;
+		esac
+
+		# Enable IPv4 forwarding
+		sysctl -w net.ipv4.ip_forward=1
+
+		# Disable IPSEC Encryption on local net
+		sysctl -w net.ipv4.conf.${LOCAL_IF}.disable_xfrm=1
+		sysctl -w net.ipv4.conf.${LOCAL_IF}.disable_policy=1
 
 
 
